@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>固定費・サブスク管理</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: sans-serif; background: #f5f6f8; color: #333; padding: 16px; max-width: 600px; margin: 0 auto; }
+    h1 { font-size: 1.2rem; margin-bottom: 16px; text-align: center; }
+    .card { background: #fff; padding: 16px; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); margin-bottom: 16px; }
+    .form-group { margin-bottom: 12px; }
+    label { display: block; font-size: 0.85rem; margin-bottom: 4px; color: #666; }
+    input, select { width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; font-size: 1rem; }
+    .btn-group { display: flex; gap: 8px; }
+    .btn { width: 100%; padding: 10px; background: #007bff; color: #fff; border: none; border-radius: 4px; font-size: 1rem; cursor: pointer; font-weight: bold; }
+    .btn:hover { background: #0056b3; }
+    .btn-cancel { background: #6c757d; }
+    .btn-cancel:hover { background: #5a6268; }
+    .btn-sub { background: #17a2b8; padding: 6px 12px; font-size: 0.85rem; margin-top: 6px; }
+    .btn-sub:hover { background: #138496; }
+    .summary-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+    .summary-item { background: #eef2f5; padding: 8px; border-radius: 4px; text-align: center; }
+    .summary-item .label { font-size: 0.75rem; color: #666; }
+    .summary-item .val { font-size: 1.1rem; font-weight: bold; color: #007bff; }
+    .item-list { list-style: none; }
+    .item-card { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #eee; }
+    .item-info .title { font-weight: bold; display: flex; align-items: center; gap: 6px; }
+    .badge { font-size: 0.7rem; background: #e0e0e0; padding: 2px 6px; border-radius: 4px; color: #444; font-weight: normal; }
+    .badge-cycle { font-size: 0.7rem; background: #e3f2fd; color: #0d47a1; padding: 2px 6px; border-radius: 4px; font-weight: bold; }
+    .item-info .price-main { font-size: 0.95rem; font-weight: bold; color: #333; margin-top: 4px; }
+    .item-info .sub { font-size: 0.8rem; color: #777; margin-top: 2px; }
+    .action-btns { display: flex; gap: 4px; }
+    .btn-edit { background: #28a745; color: #fff; border: none; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 0.8rem; }
+    .btn-del { background: #dc3545; color: #fff; border: none; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 0.8rem; }
+    
+    /* カテゴリ管理エリア */
+    .cat-manage-box { display: none; margin-top: 10px; padding: 10px; background: #f8f9fa; border: 1px dashed #ccc; border-radius: 4px; }
+    .cat-list { list-style: none; margin-top: 8px; }
+    .cat-item { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; font-size: 0.9rem; border-bottom: 1px dashed #eee; }
+    .cat-add-flex { display: flex; gap: 6px; margin-bottom: 8px; }
+
+    /* 並び替えエリア */
+    .list-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .sort-box { display: flex; align-items: center; gap: 6px; }
+    .sort-box label { font-size: 0.8rem; margin-bottom: 0; white-space: nowrap; }
+    .sort-box select { padding: 4px 8px; font-size: 0.85rem; width: auto; }
+  </style>
+</head>
+<body>
+
+  <h1>固定費・サブスク管理</h1>
+
+  <div class="card">
+    <input type="hidden" id="edit-id" value="">
+    <div class="form-group">
+      <label>サービス名</label>
+      <input type="text" id="name" placeholder="例: Netflix">
+    </div>
+    <div class="form-group">
+      <label>カテゴリ</label>
+      <select id="category"></select>
+      <button class="btn btn-sub" type="button" onclick="toggleCatManage()">カテゴリ名の編集・追加</button>
+      
+      <!-- カテゴリ管理枠 -->
+      <div class="cat-manage-box" id="cat-manage-box">
+        <label>新規カテゴリ追加</label>
+        <div class="cat-add-flex">
+          <input type="text" id="new-cat-name" placeholder="例: サウナ">
+          <button class="btn" style="width: auto; padding: 6px 12px; font-size: 0.85rem;" onclick="addCategory()">追加</button>
+        </div>
+        <label>登録済みカテゴリの削除・名前変更</label>
+        <ul class="cat-list" id="cat-list"></ul>
+      </div>
+    </div>
+    <div class="form-group">
+      <label>金額 (円)</label>
+      <input type="number" id="price" placeholder="1000">
+    </div>
+    <div class="form-group">
+      <label>支払周期</label>
+      <select id="cycle">
+        <option value="monthly">月額</option>
+        <option value="yearly">年額</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>次回更新日（任意）</label>
+      <input type="date" id="date">
+    </div>
+    <div class="btn-group">
+      <button class="btn" id="btn-submit" onclick="saveItem()">追加する</button>
+      <button class="btn btn-cancel" id="btn-cancel" onclick="resetForm()" style="display: none;">キャンセル</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>支出予測</h3>
+    <div class="summary-grid">
+      <div class="summary-item"><div class="label">月額換算</div><div class="val" id="sum-m">¥0</div></div>
+      <div class="summary-item"><div class="label">年額換算</div><div class="val" id="sum-y">¥0</div></div>
+      <div class="summary-item"><div class="label">5年後累計</div><div class="val" id="sum-5y">¥0</div></div>
+      <div class="summary-item"><div class="label">10年後累計</div><div class="val" id="sum-10y">¥0</div></div>
+      <div class="summary-item" style="grid-column: span 2;"><div class="label">20年後累計</div><div class="val" id="sum-20y">¥0</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="list-header">
+      <h3 style="margin: 0;">登録一覧</h3>
+      <div class="sort-box">
+        <label>並び替え:</label>
+        <select id="sort-type" onchange="render()">
+          <option value="default">追加順</option>
+          <option value="price-desc">金額が高い順 (月換算)</option>
+          <option value="price-asc">金額が安い順 (月換算)</option>
+          <option value="date-asc">次回更新日が近い順</option>
+          <option value="category">カテゴリ順</option>
+        </select>
+      </div>
+    </div>
+    <ul class="item-list" id="list"></ul>
+  </div>
+
+  <script>
+    const STORAGE_KEY_ITEMS = 'subscription_manager_items';
+    const STORAGE_KEY_CATS = 'subscription_manager_categories';
+    
+    const DEFAULT_CATEGORIES = ['エンタメ', '光熱費・住居', '通信費', '仕事・学習', '生活・その他'];
+
+    let items = loadData(STORAGE_KEY_ITEMS, []);
+    let categories = loadData(STORAGE_KEY_CATS, DEFAULT_CATEGORIES);
+
+    function loadData(key, defaultVal) {
+      const data = localStorage.getItem(key);
+      return data ? JSON.parse(data) : defaultVal;
+    }
+
+    function saveData() {
+      localStorage.setItem(STORAGE_KEY_ITEMS, JSON.stringify(items));
+      localStorage.setItem(STORAGE_KEY_CATS, JSON.stringify(categories));
+    }
+
+    /* カテゴリ管理機能 */
+    function toggleCatManage() {
+      const box = document.getElementById('cat-manage-box');
+      box.style.display = (box.style.display === 'block') ? 'none' : 'block';
+    }
+
+    function renderCategorySelect() {
+      const select = document.getElementById('category');
+      const currentVal = select.value;
+      select.innerHTML = '';
+      
+      categories.forEach(cat => {
+        const opt = document.createElement('option');
+        opt.value = cat;
+        opt.textContent = cat;
+        select.appendChild(opt);
+      });
+
+      if (categories.includes(currentVal)) {
+        select.value = currentVal;
+      }
+
+      renderCategoryManageList();
+    }
+
+    function renderCategoryManageList() {
+      const catListEl = document.getElementById('cat-list');
+      catListEl.innerHTML = '';
+
+      categories.forEach((cat, index) => {
+        const li = document.createElement('li');
+        li.className = 'cat-item';
+        li.innerHTML = `
+          <span>${cat}</span>
+          <div class="action-btns">
+            <button class="btn-edit" onclick="renameCategory(${index})">名前変更</button>
+            <button class="btn-del" onclick="deleteCategory(${index})">削除</button>
+          </div>
+        `;
+        catListEl.appendChild(li);
+      });
+    }
+
+    function addCategory() {
+      const newCatInput = document.getElementById('new-cat-name');
+      const name = newCatInput.value.trim();
+      if (!name) return;
+      if (categories.includes(name)) {
+        alert('すでに存在するカテゴリ名です');
+        return;
+      }
+      categories.push(name);
+      newCatInput.value = '';
+      saveData();
+      renderCategorySelect();
+    }
+
+    function renameCategory(index) {
+      const oldName = categories[index];
+      const newName = prompt('新しいカテゴリ名を入力してください', oldName);
+      if (!newName || newName.trim() === '' || newName === oldName) return;
+      
+      const trimmedName = newName.trim();
+      if (categories.includes(trimmedName)) {
+        alert('すでに存在するカテゴリ名です');
+        return;
+      }
+
+      categories[index] = trimmedName;
+      
+      items.forEach(item => {
+        if (item.category === oldName) {
+          item.category = trimmedName;
+        }
+      });
+
+      saveData();
+      renderCategorySelect();
+      render();
+    }
+
+    function deleteCategory(index) {
+      if (categories.length <= 1) {
+        alert('カテゴリは最低1つ必要です');
+        return;
+      }
+      const targetCat = categories[index];
+      if (confirm(`カテゴリ「${targetCat}」を削除しますか？`)) {
+        categories.splice(index, 1);
+        saveData();
+        renderCategorySelect();
+      }
+    }
+
+    /* アイテム登録・修正 */
+    function saveItem() {
+      const editId = document.getElementById('edit-id').value;
+      const name = document.getElementById('name').value.trim();
+      const category = document.getElementById('category').value;
+      const price = parseFloat(document.getElementById('price').value);
+      const cycle = document.getElementById('cycle').value;
+      const date = document.getElementById('date').value;
+
+      if (!name || isNaN(price) || price <= 0) {
+        alert('サービス名と正しい金額を入力してください');
+        return;
+      }
+
+      if (editId) {
+        const item = items.find(i => i.id === parseInt(editId));
+        if (item) {
+          item.name = name;
+          item.category = category;
+          item.price = price;
+          item.cycle = cycle;
+          item.date = date;
+        }
+      } else {
+        items.push({ id: Date.now(), name, category, price, cycle, date });
+      }
+
+      saveData();
+      resetForm();
+      render();
+    }
+
+    function editItem(id) {
+      const item = items.find(i => i.id === id);
+      if (!item) return;
+
+      document.getElementById('edit-id').value = item.id;
+      document.getElementById('name').value = item.name;
+      
+      const catSelect = document.getElementById('category');
+      if (categories.includes(item.category)) {
+        catSelect.value = item.category;
+      }
+
+      document.getElementById('price').value = item.price;
+      document.getElementById('cycle').value = item.cycle;
+      document.getElementById('date').value = item.date || '';
+
+      document.getElementById('btn-submit').textContent = '更新する';
+      document.getElementById('btn-cancel').style.display = 'block';
+    }
+
+    function resetForm() {
+      document.getElementById('edit-id').value = '';
+      document.getElementById('name').value = '';
+      if (categories.length > 0) {
+        document.getElementById('category').value = categories[0];
+      }
+      document.getElementById('price').value = '';
+      document.getElementById('cycle').value = 'monthly';
+      document.getElementById('date').value = '';
+
+      document.getElementById('btn-submit').textContent = '追加する';
+      document.getElementById('btn-cancel').style.display = 'none';
+    }
+
+    function deleteItem(id) {
+      items = items.filter(item => item.id !== id);
+      if (document.getElementById('edit-id').value == id) {
+        resetForm();
+      }
+      saveData();
+      render();
+    }
+
+    function getSortedItems() {
+      const sortType = document.getElementById('sort-type').value;
+      let sorted = [...items];
+
+      const getMonthlyPrice = (item) => item.cycle === 'monthly' ? item.price : item.price / 12;
+
+      if (sortType === 'price-desc') {
+        sorted.sort((a, b) => getMonthlyPrice(b) - getMonthlyPrice(a));
+      } else if (sortType === 'price-asc') {
+        sorted.sort((a, b) => getMonthlyPrice(a) - getMonthlyPrice(b));
+      } else if (sortType === 'date-asc') {
+        sorted.sort((a, b) => {
+          if (!a.date) return 1;
+          if (!b.date) return -1;
+          return new Date(a.date) - new Date(b.date);
+        });
+      } else if (sortType === 'category') {
+        sorted.sort((a, b) => (a.category || '').localeCompare(b.category || '', 'ja'));
+      }
+
+      return sorted;
+    }
+
+    function render() {
+      const listEl = document.getElementById('list');
+      listEl.innerHTML = '';
+
+      let totalMonthly = 0;
+
+      items.forEach(item => {
+        const mPrice = item.cycle === 'monthly' ? item.price : item.price / 12;
+        totalMonthly += mPrice;
+      });
+
+      const displayItems = getSortedItems();
+
+      displayItems.forEach(item => {
+        const isMonthly = item.cycle === 'monthly';
+        const monthlyEquivalent = isMonthly ? item.price : Math.round(item.price / 12);
+        
+        const priceText = isMonthly 
+          ? `¥${item.price.toLocaleString()} / 月` 
+          : `¥${item.price.toLocaleString()} / 年 <span style="font-size: 0.8rem; font-weight: normal; color: #666;">(月換算: ¥${monthlyEquivalent.toLocaleString()})</span>`;
+
+        const li = document.createElement('li');
+        li.className = 'item-card';
+        li.innerHTML = `
+          <div class="item-info">
+            <div class="title">
+              ${item.name}
+              <span class="badge">${item.category || '未分類'}</span>
+              <span class="badge-cycle">${isMonthly ? '月額' : '年額'}</span>
+            </div>
+            <div class="price-main">${priceText}</div>
+            <div class="sub">${item.date ? '次回更新日: ' + item.date : '更新日未設定'}</div>
+          </div>
+          <div class="action-btns">
+            <button class="btn-edit" onclick="editItem(${item.id})">編集</button>
+            <button class="btn-del" onclick="deleteItem(${item.id})">削除</button>
+          </div>
+        `;
+        listEl.appendChild(li);
+      });
+
+      const totalYearly = totalMonthly * 12;
+      document.getElementById('sum-m').textContent = '¥' + Math.round(totalMonthly).toLocaleString();
+      document.getElementById('sum-y').textContent = '¥' + Math.round(totalYearly).toLocaleString();
+      document.getElementById('sum-5y').textContent = '¥' + Math.round(totalYearly * 5).toLocaleString();
+      document.getElementById('sum-10y').textContent = '¥' + Math.round(totalYearly * 10).toLocaleString();
+      document.getElementById('sum-20y').textContent = '¥' + Math.round(totalYearly * 20).toLocaleString();
+    }
+
+    // 初期表示
+    renderCategorySelect();
+    render();
+  </script>
+</body>
+</html>
