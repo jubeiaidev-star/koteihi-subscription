@@ -45,6 +45,11 @@
     .sort-box { display: flex; align-items: center; gap: 6px; }
     .sort-box label { font-size: 0.8rem; margin-bottom: 0; white-space: nowrap; }
     .sort-box select { padding: 4px 8px; font-size: 0.85rem; width: auto; }
+
+    /* バックアップエリア */
+    .backup-flex { display: flex; gap: 8px; }
+    .btn-backup { background: #6f42c1; color: #fff; font-size: 0.85rem; padding: 8px; }
+    .btn-backup:hover { background: #59359a; }
   </style>
 </head>
 <body>
@@ -122,6 +127,15 @@
     <ul class="item-list" id="list"></ul>
   </div>
 
+  <div class="card">
+    <h3 style="margin-bottom: 8px;">データバックアップ</h3>
+    <div class="backup-flex">
+      <button class="btn btn-backup" onclick="exportData()">保存（書き出し）</button>
+      <button class="btn btn-backup" onclick="document.getElementById('import-file').click()">復元（読み込み）</button>
+      <input type="file" id="import-file" accept=".json" style="display: none;" onchange="importData(event)">
+    </div>
+  </div>
+
   <script>
     const STORAGE_KEY_ITEMS = 'subscription_manager_items';
     const STORAGE_KEY_CATS = 'subscription_manager_categories';
@@ -139,6 +153,44 @@
     function saveData() {
       localStorage.setItem(STORAGE_KEY_ITEMS, JSON.stringify(items));
       localStorage.setItem(STORAGE_KEY_CATS, JSON.stringify(categories));
+    }
+
+    /* バックアップ機能 */
+    function exportData() {
+      const exportObj = { items, categories };
+      const blob = new Blob([JSON.stringify(exportObj, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `subscription_backup_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function importData(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function(evt) {
+        try {
+          const imported = JSON.parse(evt.target.result);
+          if (Array.isArray(imported.items) && Array.isArray(imported.categories)) {
+            items = imported.items;
+            categories = imported.categories;
+            saveData();
+            renderCategorySelect();
+            render();
+            alert('データを復元しました');
+          } else {
+            alert('不正なファイル形式です');
+          }
+        } catch (err) {
+          alert('ファイルの読み込みに失敗しました');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
     }
 
     /* カテゴリ管理機能 */
